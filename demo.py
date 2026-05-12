@@ -1,4 +1,5 @@
-"""Non-interactive demo. Feeds a canned script through NeuralRC."""
+"""Non-interactive demo. Feeds a canned script through NeuralRC so you can
+see the pipeline working end-to-end without typing anything."""
 from __future__ import annotations
 
 import tempfile
@@ -10,10 +11,12 @@ from neuralrc.server.app import NeuralRC
 SCRIPT = [
     "turn on the tv",
     "make it louder",
-    "volume 25",
-    "netflix",
-    "channel 7",
+    "turn down the volume",
+    "set volume to 25",
+    "play netflix",
+    "change the channel to 7",
     "mute",
+    "turn the tv off",
     "asdfghjkl",
 ]
 
@@ -24,9 +27,10 @@ def main() -> None:
         for line in SCRIPT:
             d = app.handle(line)
             flag = "ok " if d.ok else "err"
-            print(f"[{flag}] > {line:<24} -> {d.message}")
+            print(f"[{flag}] > {line:<28} -> {d.message}")
         print("\nFinal TV state:", app.states()["tv"])
-        print("Suggestion:    ", app.suggest("tv"))
+        print("Suggestion (tv):", app.suggest("tv"))
+        print("Suggestion (any):", app.suggest())
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@ from typing import Any
 from ..adapters.base import DeviceAdapter
 from ..adapters.mock_tv import MockTV
 from ..core.context import Context
-from ..core.intent import IntentParser
+from ..core.intent import Intent, IntentParser
 from ..core.parser_rules import RuleParser
 from ..core.policy import Decision, Policy
 from ..core.predictor import HabitPredictor
@@ -32,7 +32,9 @@ class NeuralRC:
     @classmethod
     def default(cls, storage: Path | str | None = None) -> "NeuralRC":
         """Factory for the demo setup: rule parser + mock TV + JSON habit log."""
-        storage_path = Path(storage) if storage else Path.home() / ".neuralrc" / "habits.json"
+        storage_path = (
+            Path(storage) if storage else Path.home() / ".neuralrc" / "habits.json"
+        )
 
         policy = Policy(default_target="tv")
         policy.register("tv", MockTV())
@@ -40,14 +42,28 @@ class NeuralRC:
         predictor = HabitPredictor(HabitLog(storage_path))
         return cls(RuleParser(), policy, predictor)
 
-    # ------------------------------------------------------------------ public
+    # -- configuration ---------------------------------------------------
 
     def register(self, name: str, adapter: DeviceAdapter) -> None:
         self._policy.register(name, adapter)
 
+    # -- core ------------------------------------------------------------
+
+    def _parse(self, utterance: str) -> Intent:
+        """Never let a misbehaving parser crash the REPL."""
+        try:
+            return self._parser.parse(utterance)
+        except Exception as exc:  # noqa: BLE001
+            return Intent(
+                action="unknown",
+                raw=utterance,
+                score=0.0,
+                params={"error": repr(exc)},
+            )
+
     def handle(self, utterance: str) -> Decision:
         ctx = Context(user=self._user, location=self._location)
-        intent = self._parser.parse(utterance)
+        intent = self._parse(utterance)
         decision = self._policy.decide(intent, ctx)
         if decision.ok:
             self._predictor.record(ctx, decision.device, decision.action)
@@ -59,8 +75,13 @@ class NeuralRC:
         if not result:
             return None
         action, count = result
-        return f"{action} (seen {count}x in this context)"
+        scope = target or "any device"
+        return f"{action} on {scope} (seen {count}x in this context)"
+
+    # -- introspection ---------------------------------------------------
 
     def states(self) -> dict[str, dict[str, Any]]:
-        # Access internal map on the Policy for the CLI :state command.
-        return {name: dev.state() for name, dev in self._policy._devices.items()}  # noqa: SLF001
+        return {name: dev.state() for name, dev in self._policy.devices().items()}
+
+    def device_names(self) -> list[str]:
+        return sorted(self._policy.devices().keys())
