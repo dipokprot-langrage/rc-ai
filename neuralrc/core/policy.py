@@ -1,0 +1,61 @@
+"""Maps a parsed Intent (+ context) onto a concrete device adapter call."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from ..adapters.base import DeviceAdapter
+from .context import Context
+from .intent import Intent
+
+
+@dataclass
+class Decision:
+    """Result of policy evaluation."""
+
+    device: str
+    action: str
+    params: dict
+    ok: bool
+    message: str
+
+
+class Policy:
+    """Routes intents to adapters.
+
+    Devices are registered by logical name ("tv", "lights", ...). If the intent
+    has no target, the policy falls back to the single registered device, or to
+    a default name if one is configured.
+    """
+
+    def __init__(self, default_target: str | None = None) -> None:
+        self._devices: dict[str, DeviceAdapter] = {}
+        self._default_target = default_target
+
+    def register(self, name: str, adapter: DeviceAdapter) -> None:
+        self._devices[name] = adapter
+
+    def _resolve_target(self, intent: Intent) -> str | None:
+        if intent.target and intent.target in self._devices:
+            return intent.target
+        if self._default_target and self._default_target in self._devices:
+            return self._default_target
+        if len(self._devices) == 1:
+            return next(iter(self._devices))
+        return None
+
+    def decide(self, intent: Intent, ctx: Context) -> Decision:
+        if intent.action == "unknown":
+            return Decision("", "unknown", {}, False, f"I didn't understand: {intent.raw!r}")
+
+        target = self._resolve_target(intent)
+        if target is None:
+            return Decision("", intent.action, intent.params, False,
+                            "No device matched this intent.")
+
+        adapter = self._devices[target]
+        if not adapter.supports(intent.action):
+            return Decision(target, intent.action, intent.params, False,
+                            f"{target} doesn't support action {intent.action!r}")
+
+        message = adapter.execute(intent.action, intent.params)
+        return Decision(target, intent.action, intent.params, True, message)
