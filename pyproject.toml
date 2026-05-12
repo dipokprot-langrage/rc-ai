@@ -1,0 +1,21 @@
+[project]
+name = "neuralrc"
+version = "0.1.0"
+description = "AI-powered universal remote control system that learns how humans control devices."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+neuralrc = "neuralrc.interfaces.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["neuralrc*"]
